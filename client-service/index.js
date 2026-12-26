@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const app = express();
 app.use(express.json());
+const cfg = require('./common')(app, 'client-service');
 
 const Client = mongoose.model('Client', new mongoose.Schema({
   nom: { type: String, required: true },

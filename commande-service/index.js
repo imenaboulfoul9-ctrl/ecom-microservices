@@ -3,9 +3,10 @@ const mongoose = require('mongoose');
 const CircuitBreaker = require('opossum');
 const app = express();
 app.use(express.json());
+const cfg = require('./common')(app, 'commande-service');
 
 const Commande = mongoose.model('Commande', new mongoose.Schema(
-  { clientId: String, produitId: String, quantite: Number, total: Number }, { timestamps: true }));
+  { clientId: String, produitId: String, quantite: Number, total: Number, statut: { type: String, default: 'CREEE' } }, { timestamps: true }));
 // Enregistrement dans Consul (répété : survit à un redémarrage de Consul)
 const register = () => fetch('http://consul:8500/v1/agent/service/register', {
   method: 'PUT',
@@ -24,7 +25,7 @@ async function appel(service, path, options = {}, essais = 1) {
       if (!liste.length) throw erreur(503, `${service} indisponible`);
       const { Address, Port } = liste[0].Service;
       const r = await fetch(`http://${Address}:${Port}${path}`,
-        { ...options, signal: AbortSignal.timeout(2000) });
+        { ...options, signal: AbortSignal.timeout(cfg.timeoutMs) });
       const data = await r.json();
       if (!r.ok) throw erreur(r.status, data.erreur);
       return data;
@@ -48,6 +49,9 @@ const appelProtege = (service, ...args) => {
   });
 };
 
+// Événement reçu de paiement-service
+require('./events')(({ commandeId }) => Commande.findByIdAndUpdate(commandeId, { statut: 'PAYEE' }));
+
 app.get('/commandes', async (req, res) => res.json(await Commande.find()));
 app.get('/commandes/:id', async (req, res) => {
   const c = await Commande.findById(req.params.id);
@@ -57,8 +61,8 @@ app.post('/commandes', async (req, res) => {
   const { clientId, produitId, quantite } = req.body || {};
   if (!mongoose.isValidObjectId(clientId) || !mongoose.isValidObjectId(produitId) || !Number.isInteger(quantite) || quantite < 1)
     throw erreur(400, 'clientId, produitId ou quantite invalide');
-  await appelProtege('client-service', `/clients/${clientId}`, {}, 3);
-  await appelProtege('produit-service', `/produits/${produitId}`, {}, 3); // lecture : retry sans risque
+  await appelProtege('client-service', `/clients/${clientId}`, {}, cfg.retries);
+  await appelProtege('produit-service', `/produits/${produitId}`, {}, cfg.retries); // lecture : retry sans risque
   const p = await appelProtege('produit-service', `/produits/${produitId}/reserver`, { // écriture : pas de retry
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ quantite })

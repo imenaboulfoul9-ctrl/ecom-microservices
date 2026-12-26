@@ -2,13 +2,16 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const app = express();
+const cfg = require('./common')(app, 'gateway');
 const SECRET = process.env.JWT_SECRET;
+
+app.use(express.static('public'));
 
 // Compte de démonstration
 app.post('/login', express.json(), (req, res) => {
   const { username, password } = req.body || {};
   if (username !== 'admin' || password !== 'admin') return res.status(401).json({ erreur: 'Identifiants invalides' });
-  res.json({ token: jwt.sign({ sub: username }, SECRET, { expiresIn: '1h' }) });
+  res.json({ token: jwt.sign({ sub: username }, SECRET, { expiresIn: cfg.jwtExpiration }) });
 });
 
 const auth = (req, res, next) => {

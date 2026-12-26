@@ -1,0 +1,1 @@
+{ "timeoutMs": 2000, "retries": 3, "jwtExpiration": "1h", "logRequests": true }

@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const CircuitBreaker = require('opossum');
 const app = express();
 app.use(express.json());
+const cfg = require('./common')(app, 'paiement-service');
 
 const Paiement = mongoose.model('Paiement', new mongoose.Schema({
   commandeId: { type: String, unique: true }, montant: Number, methode: String
@@ -25,7 +26,7 @@ async function appel(service, path, options = {}, essais = 1) {
       if (!liste.length) throw erreur(503, `${service} indisponible`);
       const { Address, Port } = liste[0].Service;
       const r = await fetch(`http://${Address}:${Port}${path}`,
-        { ...options, signal: AbortSignal.timeout(2000) });
+        { ...options, signal: AbortSignal.timeout(cfg.timeoutMs) });
       const data = await r.json();
       if (!r.ok) throw erreur(r.status, data.erreur);
       return data;
@@ -49,14 +50,18 @@ const appelProtege = (service, ...args) => {
   });
 };
 
+const bus = require('./events')();
 app.get('/paiements', async (req, res) => res.json(await Paiement.find()));
 app.post('/paiements', async (req, res) => {
   const { commandeId, methode } = req.body || {};
   if (!mongoose.isValidObjectId(commandeId) || !['carte', 'especes'].includes(methode))
     throw erreur(400, 'commandeId ou methode (carte, especes) invalide');
-  const c = await appelProtege('commande-service', `/commandes/${commandeId}`, {}, 3);
+  if (!bus.pret()) throw erreur(503, 'Messagerie indisponible');
+  const c = await appelProtege('commande-service', `/commandes/${commandeId}`, {}, cfg.retries);
   try {
-    res.status(201).json(await Paiement.create({ commandeId, methode, montant: c.total }));
+    const paiement = await Paiement.create({ commandeId, methode, montant: c.total });
+    bus.publier({ commandeId });
+    res.status(201).json(paiement);
   } catch (e) {
     throw e.code === 11000 ? erreur(409, 'Commande déjà payée') : e;
   }

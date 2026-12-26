@@ -31,6 +31,25 @@ services:
     environment: { MONGO_URL: "mongodb://paiement-db:27017/paiements" }
     depends_on: [consul, paiement-db]
     restart: on-failure
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports: ["15672:15672"]
+  config-init:
+    image: hashicorp/consul:1.20
+    volumes: ["./config/app.json:/app.json:ro"]
+    entrypoint: ["sh", "-c", "until consul kv put -http-addr=http://consul:8500 config/app @/app.json; do sleep 1; done"]
+    depends_on: [consul]
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+  grafana:
+    image: grafana/grafana:11.4.0
+    volumes:
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+    environment: { GF_AUTH_ANONYMOUS_ENABLED: "true" }
+    ports: ["3001:3000"]
   gateway:
     build: ./gateway
     environment: { JWT_SECRET: "secret-de-demo-a-changer" }

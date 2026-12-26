@@ -1,0 +1,41 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ecom</title>
+<style>body{font-family:system-ui;max-width:700px;margin:auto;padding:16px}section{border:1px solid #ccc;border-radius:8px;padding:12px;margin:12px 0}input,select,button{padding:6px;margin:3px}</style>
+<div id="app"><h1>Mini e-commerce</h1><p><b>{{ msg }}</b></p>
+<section v-if="!token"><input v-model="user" placeholder="utilisateur"><input v-model="pass" type="password" placeholder="mot de passe"><button @click="login">Connexion</button></section>
+<template v-else>
+<section><h3>Client</h3><input v-model="c.nom" placeholder="nom"><input v-model="c.email" placeholder="email"><button @click="creer('clients',c)">Ajouter</button></section>
+<section><h3>Produit</h3><input v-model="p.nom" placeholder="nom"><input v-model.number="p.prix" type="number" placeholder="prix"><input v-model.number="p.stock" type="number" placeholder="stock"><button @click="creer('produits',p)">Ajouter</button></section>
+<section><h3>Commander</h3><select v-model="o.clientId"><option v-for="x in clients" :value="x._id">{{x.nom}}</option></select>
+<select v-model="o.produitId"><option v-for="x in produits" :value="x._id">{{x.nom}} ({{x.prix}} DT, stock {{x.stock}})</option></select>
+<input v-model.number="o.quantite" type="number" min="1"><button @click="creer('commandes',o)">Commander</button></section>
+<section><h3>Commandes</h3><p v-for="x in commandes">{{x.quantite}} article(s), {{x.total}} DT : {{x.statut||'CREEE'}}
+<button v-if="x.statut!=='PAYEE'" @click="creer('paiements',{commandeId:x._id,methode:'carte'})">Payer</button></p></section>
+</template></div>
+<script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+<script>
+Vue.createApp({
+  data: () => ({ token: '', user: 'admin', pass: '', msg: '', c: {}, p: {}, o: { quantite: 1 }, clients: [], produits: [], commandes: [] }),
+  methods: {
+    async api(route, body) {
+      const r = await fetch('/' + route, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token } });
+      const d = await r.json();
+      if (!r.ok) { if (r.status === 401) this.token = ''; throw new Error(d.erreur); }
+      return d;
+    },
+    async login() {
+      try { this.token = (await this.api('login', { username: this.user, password: this.pass })).token; this.msg = ''; await this.charger(); }
+      catch (e) { this.msg = e.message; }
+    },
+    async charger() {
+      for (const n of ['clients', 'produits', 'commandes'])
+        try { this[n] = await this.api(n); } catch (e) { this.msg = e.message; }
+    },
+    async creer(route, body) {
+      try { await this.api(route, body); this.msg = 'Succès'; } catch (e) { this.msg = e.message; }
+      await this.charger();
+      setTimeout(this.charger, 1500);
+    }
+  }
+}).mount('#app');
+</script></html>

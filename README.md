@@ -1,29 +1,21 @@
 # Mini e-commerce en microservices
 
-Client -> Gateway (8080, JWT) -> produit-service (MongoDB)
-                              -> commande-service (MongoDB) --REST--> produit-service
-Découverte : Consul (équivalent d'Eureka), http://localhost:8500
+Client -> Gateway (8080, JWT) -> client, produit, commande, paiement
+- commande-service --REST--> client-service, produit-service
+- paiement-service --REST--> commande-service
+- paiement-service --RabbitMQ--> commande-service (statut PAYEE)
+
+Une base MongoDB par service. Configuration : config/app.json -> Consul KV.
 
 ## Lancer
-    docker compose up --build
-    bash test.sh        # dans un 2e terminal (Git Bash sous Windows)
+    docker compose up --build -d
 
-## API (via la gateway)
-- POST /login {"username":"admin","password":"admin"}
-- GET, POST /produits ; GET /produits/{id}
-- GET, POST /commandes {"clientId":"...","produitId":"...","quantite":2}
-Ajouter l'en-tête : Authorization: Bearer <token>
+| Outil | Adresse |
+|---|---|
+| Front-end (admin/admin) | http://localhost:8080 |
+| Consul (découverte, config) | http://localhost:8500 |
+| RabbitMQ (guest/guest) | http://localhost:15672 |
+| Prometheus | http://localhost:9090 |
+| Grafana (dashboard Ecom Microservices) | http://localhost:3001 |
 
-- GET, POST /clients {"nom":"...","email":"..."} ; GET /clients/{id}
-- GET, POST /paiements {"commandeId":"...","methode":"carte"}
-
-Test sous PowerShell : .\test.ps1
-
-## Démo de la résilience
-    docker compose stop produit-service
-Passer une commande : réponse 503 ; après plusieurs échecs le circuit s'ouvre.
-    docker compose start produit-service
-
-## Limite connue
-Si l'enregistrement de la commande échoue après la réservation, le stock n'est pas restauré
-(solution : pattern Saga avec compensation).
+Tests : test.ps1, test.sh ou la collection Postman.
