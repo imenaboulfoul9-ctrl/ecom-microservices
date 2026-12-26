@@ -2,7 +2,11 @@
 set -e
 U=http://localhost:8080
 J='Content-Type: application/json'
-TOKEN=$(curl -sf $U/login -H "$J" -d '{"username":"admin","password":"admin"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
+for i in $(seq 30); do
+  TOKEN=$(curl -sf $U/login -H "$J" -d '{"username":"admin","password":"admin"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
+  [ -n "$TOKEN" ] && break
+  sleep 2
+done
 A="Authorization: Bearer $TOKEN"
 for i in $(seq 30); do curl -sf $U/produits -H "$A" && curl -sf $U/commandes -H "$A" && curl -sf $U/clients -H "$A" && curl -sf $U/paiements -H "$A" && break; sleep 2; done
 echo
